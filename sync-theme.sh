@@ -38,21 +38,28 @@ themes_dir() {
     esac
 }
 
-# 反斜杠统一成斜杠，免得 Windows 上手填 TYPORA_THEMES_DIR 时被下面的目录校验挡掉
-DEST=$(themes_dir | tr '\\' '/')
-
-# 镜像同步会删目标端的多余文件，先确认目标确实是 Typora 主题目录，避免手滑清错目录
-case $DEST in
-    *Typora/themes | *Typora/themes/) ;;
-    *)
-        echo "目标路径不像 Typora 主题目录，已中止：$DEST" >&2
-        exit 1
-        ;;
-esac
+# 反斜杠统一成斜杠（Windows 上手填 TYPORA_THEMES_DIR 更方便），顺手压掉重复/结尾斜杠
+DEST=$(themes_dir | tr '\\' '/' | sed 's#//*#/#g; s#/$##')
 
 if [ ! -d "$DEST" ]; then
     echo "Typora 主题目录不存在：$DEST" >&2
     echo "先在 Typora 里「偏好设置 → 外观 → 打开主题文件夹」，或用 TYPORA_THEMES_DIR 指定。" >&2
+    exit 1
+fi
+
+# 镜像同步会删目标端的多余文件，所以先确认它确实是 Typora 主题目录。
+# 便携版的主题目录是 <Typora>/Profile/themes，路径里没有 Typora/themes，只认路径会误判，
+# 因此按「目录名叫 themes + 内容像主题目录」判断：空目录、或含自带主题、或隔壁是 Typora 配置。
+themes_ok() {
+    case ${1##*/} in themes | theme) ;; *) return 1 ;; esac
+    [ -z "$(ls -A "$1" 2> /dev/null)" ] && return 0
+    for f in github night newsprint pixyll whitey; do [ -f "$1/$f.css" ] && return 0; done
+    [ -f "$1/../Preferences" ]
+}
+
+if ! themes_ok "$DEST"; then
+    echo "目标路径不像 Typora 主题目录，已中止：$DEST" >&2
+    echo "请指向 Typora 的 themes 目录（含 github.css / night.css 等自带主题）。" >&2
     exit 1
 fi
 
